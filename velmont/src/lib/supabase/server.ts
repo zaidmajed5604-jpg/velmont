@@ -1,0 +1,40 @@
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import type { Database } from "./database.types";
+
+/**
+ * Server-side Supabase client for use in Server Components, Route Handlers,
+ * and Server Actions. Reads/writes the auth cookie via Next's cookies() API
+ * so sessions persist across requests without any client-side token storage.
+ */
+export async function createClient() {
+  const cookieStore = await cookies();
+
+  return createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        get(name: string) {
+          return cookieStore.get(name)?.value;
+        },
+        set(name: string, value: string, options: CookieOptions) {
+          try {
+            cookieStore.set({ name, value, ...options });
+          } catch {
+            // Called from a Server Component with no request context to
+            // mutate — safe to ignore because middleware refreshes the
+            // session on every navigation anyway.
+          }
+        },
+        remove(name: string, options: CookieOptions) {
+          try {
+            cookieStore.set({ name, value: "", ...options, maxAge: 0 });
+          } catch {
+            // See note above.
+          }
+        },
+      },
+    },
+  );
+}
